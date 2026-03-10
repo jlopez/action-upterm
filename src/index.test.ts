@@ -103,6 +103,68 @@ describe('upterm GitHub integration', () => {
     });
   });
 
+  describe('force-command script', () => {
+    it('should create a script that routes interactive vs non-interactive SSH', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'linux'
+      });
+      Object.defineProperty(process, 'arch', {
+        value: 'x64'
+      });
+      when(core.getInput).calledWith('limit-access-to-users').mockReturnValue('');
+      when(core.getInput).calledWith('limit-access-to-actor').mockReturnValue('false');
+      when(core.getInput).calledWith('wait-timeout-minutes').mockReturnValue('');
+      when(core.getInput).calledWith('upterm-server').mockReturnValue('ssh://myserver:22');
+
+      mockedExecShellCommand.mockImplementation((cmd: string) => {
+        if (cmd.includes('upterm session current')) {
+          return Promise.resolve('ssh test@upterm.dev');
+        }
+        return Promise.resolve('foobar');
+      });
+      await run();
+
+      // Verify force-command script was written with correct content
+      const writeCall = (mockFs.writeFileSync as jest.Mock).mock.calls.find((call: unknown[]) => typeof call[0] === 'string' && (call[0] as string).includes('force-command.sh'));
+      expect(writeCall).toBeDefined();
+      const scriptContent = writeCall![1] as string;
+
+      // Script should check SSH_ORIGINAL_COMMAND for non-interactive commands
+      expect(scriptContent).toContain('if [ -n "$SSH_ORIGINAL_COMMAND" ]');
+      expect(scriptContent).toContain('eval "$SSH_ORIGINAL_COMMAND"');
+      // Script should fall back to tmux attach for interactive sessions
+      expect(scriptContent).toContain('exec tmux attach -t upterm');
+      // Script should be executable
+      expect(writeCall![2]).toEqual({mode: 0o755});
+    });
+
+    it('should use POSIX path for force-command on Windows', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'win32'
+      });
+      Object.defineProperty(process, 'arch', {
+        value: 'x64'
+      });
+      when(core.getInput).calledWith('limit-access-to-users').mockReturnValue('');
+      when(core.getInput).calledWith('limit-access-to-actor').mockReturnValue('false');
+      when(core.getInput).calledWith('wait-timeout-minutes').mockReturnValue('');
+      when(core.getInput).calledWith('upterm-server').mockReturnValue('ssh://myserver:22');
+
+      mockedExecShellCommand.mockImplementation((cmd: string) => {
+        if (cmd.includes('upterm session current')) {
+          return Promise.resolve('ssh test@upterm.dev');
+        }
+        return Promise.resolve('foobar');
+      });
+      await run();
+
+      // On Windows, the force-command path should use POSIX format (/mock-tmp/...)
+      const tmuxCmd = mockedExecShellCommand.mock.calls.find((call: unknown[]) => typeof call[0] === 'string' && (call[0] as string).includes('upterm host'));
+      expect(tmuxCmd).toBeDefined();
+      expect(tmuxCmd![0]).toContain('/mock-tmp/upterm-data/force-command.sh');
+    });
+  });
+
   it('should handle the main loop for windows x64', async () => {
     Object.defineProperty(process, 'platform', {
       value: 'win32'
@@ -140,6 +202,13 @@ describe('upterm GitHub integration', () => {
 
     // Check that tmux config file was written
     expect(mockFs.writeFileSync).toHaveBeenCalledWith(path.join(UPTERM_DATA_DIR, 'tmux.conf'), expect.stringContaining('set-environment -g XDG_RUNTIME_DIR'));
+
+    // Check that force-command script was written
+    expect(mockFs.writeFileSync).toHaveBeenCalledWith(path.join(UPTERM_DATA_DIR, 'force-command.sh'), expect.stringContaining('SSH_ORIGINAL_COMMAND'), {mode: 0o755});
+
+    // Check that upterm command references the force-command script (not hardcoded tmux attach)
+    expect(mockedExecShellCommand).toHaveBeenNthCalledWith(3, expect.stringContaining('force-command'));
+    expect(mockedExecShellCommand).toHaveBeenNthCalledWith(3, expect.stringContaining('force-command.sh'));
 
     expect(core.info).toHaveBeenNthCalledWith(1, 'Creating a new session. Connecting to upterm server ssh://myserver:22');
     expect(core.info).toHaveBeenNthCalledWith(2, 'Waiting for upterm to be ready... (1/10)');

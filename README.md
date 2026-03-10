@@ -151,6 +151,23 @@ sudo touch /continue
 
 Press `C-b` followed by `d` (tmux detach command keys) to detach from the terminal without resuming the workflow.
 
+## Running Non-Interactive SSH Commands
+
+In addition to interactive sessions, you can run commands remotely without entering the tmux session. This is useful for scripted diagnostics, CI tooling, or AI-assisted debugging:
+
+```bash
+# Run a single command (note: -t is required to allocate a PTY)
+ssh -t <upterm-connection-string> 'ls /tmp'
+
+# Check logs
+ssh -t <upterm-connection-string> 'cat /var/log/syslog | tail -50'
+
+# Run multiple commands
+ssh -t <upterm-connection-string> 'echo "=== env ===" && env && echo "=== disk ===" && df -h'
+```
+
+The `-t` flag is required because upterm requires a PTY for all connections. When a command is provided, it runs directly instead of attaching to the shared tmux session. Interactive sessions (without a command) still attach to tmux as before.
+
 ## Usage Tips
 
 ### Resizing the tmux Window

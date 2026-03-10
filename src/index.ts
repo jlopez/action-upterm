@@ -414,8 +414,24 @@ setw -g aggressive-resize on
   const tmuxConfFlagInner = `-f ${tmuxConfPathPosix}`;
 
   try {
+    // Write a force-command script that routes SSH connections:
+    // - Non-interactive (ssh host 'command'): executes the requested command via SSH_ORIGINAL_COMMAND
+    // - Interactive (ssh host): attaches to the shared tmux session as before
+    const forceCommandScriptPath = path.join(dirs.base, 'force-command.sh');
+    const forceCommandScript = `#!/bin/bash
+if [ -n "$SSH_ORIGINAL_COMMAND" ]; then
+  eval "$SSH_ORIGINAL_COMMAND"
+else
+  exec tmux attach -t upterm
+fi
+`;
+    fs.writeFileSync(forceCommandScriptPath, forceCommandScript, {mode: 0o755});
+    core.debug(`Created force-command script at ${forceCommandScriptPath}`);
+
+    const forceCommandPathPosix = toMsys2Path(forceCommandScriptPath);
+
     await execShellCommand(
-      `tmux ${tmuxConfFlagOuter} new -d -s upterm-wrapper -x ${TMUX_DIMENSIONS.width} -y ${TMUX_DIMENSIONS.height} "upterm host --skip-host-key-check --accept --server ${shellEscape(uptermServer)} ${authorizedKeysParameter} --force-command 'tmux attach -t upterm' -- tmux ${tmuxConfFlagInner} new -s upterm -f read-only -x ${TMUX_DIMENSIONS.width} -y ${TMUX_DIMENSIONS.height} 2>&1 | tee ${shellEscape(getUptermCommandLogPath())}" 2>${shellEscape(getTmuxErrorLogPath())}`
+      `tmux ${tmuxConfFlagOuter} new -d -s upterm-wrapper -x ${TMUX_DIMENSIONS.width} -y ${TMUX_DIMENSIONS.height} "upterm host --skip-host-key-check --accept --server ${shellEscape(uptermServer)} ${authorizedKeysParameter} --force-command ${shellEscape(forceCommandPathPosix)} -- tmux ${tmuxConfFlagInner} new -s upterm -f read-only -x ${TMUX_DIMENSIONS.width} -y ${TMUX_DIMENSIONS.height} 2>&1 | tee ${shellEscape(getUptermCommandLogPath())}" 2>${shellEscape(getTmuxErrorLogPath())}`
     );
     core.debug('Created new session successfully');
   } catch (error) {

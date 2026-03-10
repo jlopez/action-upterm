@@ -34,6 +34,7 @@ The application follows this sequence:
 
 ### Key Architecture Decisions
 - Uses tmux for session management with nested sessions (`upterm-wrapper` → `upterm`)
+- Force-command wrapper script (`force-command.sh`) routes SSH connections: non-interactive commands (via `SSH_ORIGINAL_COMMAND`) run directly, interactive sessions attach to the shared tmux session
 - Platform-specific dependency installation (Linux: curl/tar, macOS: brew)
 - SSH key generation and configuration for secure connections
 - Socket-based upterm readiness detection
@@ -68,6 +69,9 @@ The action auto-generates SSH known_hosts by scanning uptermd.upterm.dev and cre
 
 ### Shell Command Execution
 Uses nested tmux sessions with complex shell quoting. **Critical**: Use single quotes for GitHub usernames in shell commands to prevent syntax errors in nested contexts.
+
+### Force-Command Script
+The `force-command.sh` script (written to the upterm data directory at runtime) is passed to `upterm host --force-command`. It checks the `SSH_ORIGINAL_COMMAND` environment variable set by upterm when a client requests a specific command (e.g., `ssh -t HOST 'ls'`). If set, the command runs directly; otherwise, it falls back to `tmux attach -t upterm` for interactive use. Note: clients must use `ssh -t` (force PTY) because upterm requires a PTY for all connections.
 
 ### Error Diagnostics
 Enhanced error reporting includes directory listings, log file contents, and links to GitHub issue tracker for better user debugging experience.
