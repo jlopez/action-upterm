@@ -419,6 +419,10 @@ setw -g aggressive-resize on
     // - Interactive (ssh host): attaches to the shared tmux session as before
     const forceCommandScriptPath = path.join(dirs.base, 'force-command.sh');
     const forceCommandScript = `#!/bin/bash
+# Dump environment for debugging - check /tmp/upterm-force-cmd-debug.log from interactive session
+env > /tmp/upterm-force-cmd-debug.log
+echo "args: $*" >> /tmp/upterm-force-cmd-debug.log
+echo "arg count: $#" >> /tmp/upterm-force-cmd-debug.log
 if [ -n "$SSH_ORIGINAL_COMMAND" ]; then
   eval "$SSH_ORIGINAL_COMMAND"
 else
